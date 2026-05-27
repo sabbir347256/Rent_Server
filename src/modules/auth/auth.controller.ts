@@ -1,0 +1,58 @@
+import { NextFunction, Request, Response } from "express";
+import passport from "passport";
+import appError from "../../errorHelpers/appError";
+import { createUserToken } from "../utils/createUserToken";
+import { sendResponse } from "../utils/utils";
+import httpStatus from "http-status-codes";
+import { setAuthCookies } from "../utils/setCookies";
+import { catchAsync } from "../utils/catchAsyn";
+import jwt from "jsonwebtoken";
+import { envVars } from "../../config/env";
+
+
+const credentialLogin = catchAsync(
+  async (req: Request, res: Response, next: NextFunction) => {
+    passport.authenticate("local", async (err: any, user: any, info: any) => {
+      try {
+        if (err) {
+          return next(new appError(401, err));
+        }
+
+        if (!user) {
+          return next(new appError(401, info?.message || "Login failed"));
+        }
+
+        if (user.isApproved === false) {
+          return next(
+            new appError(
+              401,
+              "You will be able to log in after the admin approves your account."
+            )
+          );
+        }
+
+        const userTokens = await createUserToken(user);
+        const { password: pass, ...rest } = user.toObject();
+
+        setAuthCookies(res, userTokens);
+
+        return sendResponse(res, {
+          statusCode: httpStatus.OK,
+          message: "User Login Successfully",
+          success: true,
+          data: {
+            accessToken: userTokens.accessToken,
+            refreshToken: userTokens.refreshToken,
+            user: rest,
+          },
+        });
+      } catch (error) {
+        return next(error);
+      }
+    })(req, res, next);
+  }
+);
+
+export const authUserController = {
+  credentialLogin,
+};
